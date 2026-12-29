@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Memories</title>
+<style>
+  /* ===== COLORS: change these to restyle the site ===== */
+  :root { --bg:#fbeff0; --ink:#4a2c35; --accent:#c4546f; --frame:#8a5a3b; --paper:#fffaf1; }
+
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px 16px 60px; background:var(--bg); color:var(--ink); font-family:Georgia,serif; text-align:center; }
+  button, input, textarea { font:inherit; color:inherit; }
+  button, .btn { cursor:pointer; border:0; border-radius:20px; padding:8px 18px; background:var(--accent); color:#fff; display:inline-block; }
+  .plain { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  input, textarea { width:100%; padding:8px; border:1px solid #ddc3c8; border-radius:8px; background:#fff; }
+  html { scroll-behavior:smooth; }
+  /* The first screen: fills the whole window */
+  .together { min-height:100vh; min-height:100svh; margin-top:-24px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:28px; }
+  /* ===== BACKGROUND PHOTO WALL ===== */
+  .together { position:relative; overflow:hidden; margin-left:-16px; margin-right:-16px; padding:60px 16px 80px; isolation:isolate; background:#3b222b; }
+  .wall { position:absolute; inset:-30px; z-index:-2; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); grid-auto-rows:180px; gap:8px;
+          filter:blur(2px) saturate(.8); animation:drift 30s ease-in-out infinite alternate; }
+  .wall div { background:#a96b7b center/cover; border-radius:6px; }
+  /* Dark layer: darkest in the middle. Raise the last numbers to make it darker */
+  .together::after { content:""; pointer-events:none; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at center, rgba(35,12,22,.82), rgba(35,12,22,.45)); }
+  @keyframes drift { from { transform:scale(1); } to { transform:scale(1.08); } }
+  @media (prefers-reduced-motion:reduce) { .wall { animation:none; } }
+  .together > .eyebrow { color:#fff; text-shadow:0 2px 8px #000; }
+  .wall-tools { position:absolute; bottom:14px; left:0; right:0; display:flex; justify-content:center; gap:8px; }
+  .wall-tools .btn, .wall-tools button { background:rgba(0,0,0,.5); color:#fff; border:1px solid rgba(255,255,255,.5); font-size:.8rem; padding:6px 14px; }
+  /* Edit mode: clear view of the frames */
+  .editing .wall { filter:none; animation:none; counter-reset:frame; }
+  .editing .wall div { cursor:pointer; counter-increment:frame; position:relative; }
+  .editing .wall div::after { content:counter(frame); position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,.65); color:#fff; border-radius:20px; padding:4px 10px; }
+  .editing .wall div:hover, .editing .wall div:focus { outline:4px solid #fff; outline-offset:-4px; }
+  .editing::after { display:none; }
+  .editing > .eyebrow, .editing > .count, .editing > .scroll-btn { visibility:hidden; pointer-events:none; }
+  .wall-tools { flex-wrap:wrap; }
+  .together .eyebrow { font-size:1.1rem; }
+  .scroll-btn { text-decoration:none; }
+  #memories { padding-top:32px; }
+  .count { display:flex; justify-content:center; gap:12px; }
+  .count div { min-width:clamp(86px, 22vw, 160px); padding:18px 10px; background:#fff; border-radius:12px; font-size:.85rem; }
+  .count b { display:block; font-size:clamp(2.4rem, 9vw, 5rem); color:var(--accent); }
+  .eyebrow { text-transform:uppercase; letter-spacing:.2em; font-size:.8rem; color:var(--accent); }
+  h2 { margin:8px 0; font-size:2.2rem; color:var(--accent); }
+  .toolbar { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin:20px 0 8px; }
+  .memory-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:28px; max-width:1100px; margin:28px auto 48px; }
+
+  /* ===== THE FLIPPING CARD ===== */
+  .memory { position:relative; height:330px; perspective:1200px; cursor:pointer; }
+  .inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .75s cubic-bezier(.2,.7,.2,1); }
+  .memory.flipped .inner { transform:rotateY(180deg); }
+  .face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:5px; box-shadow:0 12px 30px #59413a33; }
+  .front { background:#fffdf9; padding:13px 13px 48px; }
+  .front img { display:block; width:100%; height:100%; object-fit:cover; background:#eee4df; }
+  .caption { position:absolute; bottom:15px; left:10px; right:10px; font-style:italic; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .back { transform:rotateY(180deg); padding:28px 22px; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center;
+          background:repeating-linear-gradient(0deg,#fffaf3,#fffaf3 29px,#f0e4d8 30px); border:1px solid #eadfd3; }
+  .back > * { flex-shrink:0; max-width:100%; }
+  .tiny-heart { color:var(--accent); font-size:25px; margin-bottom:12px; }
+  .back h3 { font-size:1.25rem; font-weight:400; margin:0 0 14px; overflow-wrap:anywhere; }
+  .note { margin:0; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .date { font:10px Arial,sans-serif; letter-spacing:.12em; margin-top:20px; color:#8d7470; }
+  #changePhoto[hidden] { display:none; }
+  .edit { margin-top:14px; padding:5px 14px; font-size:.8rem; }
+  .delete { position:absolute; z-index:3; right:9px; top:9px; width:30px; height:30px; padding:0; background:#fffdf0e8; color:#9b6565; box-shadow:0 2px 8px #0002; }
+
+  /* ===== THE "ADD A MEMORY" WINDOW ===== */
+  dialog { width:min(440px, calc(100% - 28px)); border:0; border-radius:16px; padding:28px; color:var(--ink); background:var(--paper); box-shadow:0 20px 70px #47302c55; text-align:left; }
+  dialog::backdrop { background:#382a2a80; backdrop-filter:blur(4px); }
+  dialog h3 { font-weight:400; font-size:1.5rem; margin:0 0 16px; }
+  dialog label { display:block; font:12px Arial,sans-serif; margin:12px 0 6px; }
+  textarea { min-height:110px; resize:vertical; }
+  .dialog-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:20px; }
+  @media (max-width:520px) {
+    .memory-grid { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:16px; }
+    .memory { height:275px; }
+    .front { padding:9px 9px 42px; }
+    .back { padding:18px 12px; }
+  }
+  .savebar { display:flex; flex-direction:column; align-items:center; gap:8px; margin-top:28px; }
+  .savebar p { margin:0; font-size:.9rem; }
+  .to-bottom { position:fixed; right:12px; bottom:12px; z-index:10; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+               background:var(--accent); color:#fff; text-decoration:none; box-shadow:0 3px 10px #0005; opacity:.85; }
+  #setup[hidden], #again[hidden] { display:none; }
+  input[type=password] { width:100%; padding:8px; border:1px solid #ddc3c8; border-radius:8px; }
+
+  /* ===== GAMING SECTION ===== */
+  #gaming { margin:24px -16px 40px; padding:40px 16px; background:#24172f; color:#fff; }
+  #gaming .eyebrow, #gaming h2 { color:#ff9fc4; }
+  #gaming .plain { color:#fff; border-color:#ff9fc4; }
+  #gaming .plain[aria-pressed="true"] { background:#c4546f; }
+  .game-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:24px; max-width:1100px; margin:24px auto; }
+  .game-grid .memory { height:240px; color:var(--ink); }
+  .game-grid .memory[hidden] { display:none; }
+  select { width:100%; padding:8px; font:inherit; border-radius:8px; }
+  #montage { width:100%; max-width:100%; height:100%; max-height:100%; margin:0; padding:16px; border-radius:0; background:#000; color:#fff; text-align:center; }
+  #montage[open] { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  #slide { flex:1; min-height:0; width:100%; object-fit:contain; }
+  #slide.show { animation:appear 3.5s ease both; }
+  @keyframes appear { from { opacity:0; transform:scale(.96); } 20% { opacity:1; } to { opacity:1; transform:scale(1); } }
+  @media (prefers-reduced-motion:reduce) { #slide.show { animation:none; } }
+</style>
+</head>
+<body>
+
+<div class="together">
+  <div class="wall" id="wall" aria-hidden="true"></div>
+  <div class="eyebrow">We have been together for</div>
+  <div class="count">
+    <div><b id="years">0</b>Years</div>
+    <div><b id="months">0</b>Months</div>
+    <div><b id="days">0</b>Days</div>
+  </div>
+  <a class="btn scroll-btn" href="#memories">See our memories &#8595;</a>
+  <div class="wall-tools">
+    <button type="button" id="wallEdit">Edit frames</button>
+    <label class="btn">Change all<input type="file" id="wallFiles" accept="image/*" multiple hidden></label>
+    <button type="button" id="wallReset">Reset</button>
+  </div>
+</div>
+
+<section class="section" id="memories">
+  <div class="section-heading">
+    <div class="eyebrow">Happy Birthday Sayang</div>
+    <h2>Gallery Pap si Cantik</h2>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="addMemory">&#65291; Add a memory</button>
+    <button type="button" class="plain" id="flipAll">Flip all cards</button>
+    <input type="file" id="photo" accept="image/*" hidden>
+  </div>
+  <p>Tap or click a photo to reveal the note behind it.</p>
+  <div class="memory-grid"></div>
+  <p id="empty" hidden>No photos yet. Press "Add a memory" to start.</p>
+</section>
+
+<section id="gaming">
+  <div class="eyebrow">Player 1 &#9829; Player 2</div>
+  <h2>Our Gaming Moments</h2>
+  <div class="toolbar">
+    <button type="button" id="addShots">&#65291; Add screenshots</button>
+    <button type="button" id="play">&#9654; Play montage</button>
+    <input type="file" id="shots" accept="image/*" multiple hidden>
+  </div>
+  <div class="toolbar" id="filters">
+    <button type="button" class="plain" data-mood="All" aria-pressed="true">All</button>
+    <button type="button" class="plain" data-mood="Fun" aria-pressed="false">Fun</button>
+    <button type="button" class="plain" data-mood="Romantic" aria-pressed="false">Romantic</button>
+  </div>
+  <div class="game-grid"></div>
+  <p id="noShots" hidden>No screenshots here yet.</p>
+</section>
+
+<dialog id="montage" aria-label="Gaming montage">
+  <img id="slide" alt="">
+  <p id="slideText"></p>
+  <button type="button" id="closeMontage">Close</button>
+</dialog>
+
+<dialog id="memoryDialog">
+  <form id="form">
+    <h3 id="formTitle">Save a little memory &#9829;</h3>
+    <button type="button" class="plain" id="changePhoto">Change photo</button>
+    <div id="moodField" hidden>
+      <label for="mood">Kind of moment</label>
+      <select id="mood"><option>Fun</option><option>Romantic</option></select>
+    </div>
+    <label for="caption">A title for this moment</label>
+    <input type="text" id="caption" maxlength="70" placeholder="Our first sunset..." required>
+    <label for="note">Your note (the secret on the back)</label>
+    <textarea id="note" maxlength="1000" placeholder="I want to remember how happy I felt..." required></textarea>
+    <label for="date">Date (optional)</label>
+    <input type="date" id="date">
+    <p id="selectedFile"></p>
+    <div class="dialog-actions">
+      <button type="button" class="plain" id="cancel">Cancel</button>
+      <button type="submit">Save memory</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="saveDialog" aria-label="Save to the website">
+  <form id="saveForm">
+    <h3 id="saveTitle"></h3>
+    <div id="setup">
+      <label for="repo">Repository (username/repository)</label>
+      <input type="text" id="repo">
+      <label for="token">GitHub token (only needed this once)</label>
+      <input type="password" id="token" autocomplete="off">
+    </div>
+    <label for="password">Password</label>
+    <input type="password" id="password" required>
+    <div id="again">
+      <label for="password2">Type the new password again (12 characters or more)</label>
+      <input type="password" id="password2">
+    </div>
+    <p id="saveError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="plain" id="saveCancel">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+<p><button type="button" class="plain" id="forget">Set up a new password or token</button></p>
+<button class="plain" id="save">Download a backup</button>
+<label class="btn plain">Load a backup<input type="file" id="load" accept=".json" hidden></label>
+
+<div class="savebar">
+  <p id="status" role="status"></p>
+  <button type="button" id="publish">&#128190; Save</button>
+</div>
+<a class="to-bottom" href="#bottom" aria-label="Go to the bottom" title="Go to the bottom">&#8595;</a>
+<div id="bottom"></div>
+
+<script>
+// ===== CHANGE THIS to the day you became a couple: YEAR-MONTH-DAY =====
+const START_DATE = '2024-12-29';
+
+// Adds months to a date, staying inside shorter months (31 Jan + 1 month = end of Feb)
+function addMonths(date, n) {
+  const last = new Date(date.getFullYear(), date.getMonth() + n + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + n, Math.min(date.getDate(), last));
+}
+
+function timeTogether(start, now) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let total = (today.getFullYear() - start.getFullYear()) * 12 + today.getMonth() - start.getMonth();
+  if (addMonths(start, total) > today) total--;
+  const days = Math.round((today - addMonths(start, total)) / 86400000);
+  return { years: Math.floor(total / 12), months: total % 12, days };
+}
+
+function updateCount() {
+  const [y, m, d] = START_DATE.split('-').map(Number);
+  const t = timeTogether(new Date(y, m - 1, d), new Date());
+  for (const key in t) document.getElementById(key).textContent = t[key];
+}
+updateCount();
+setInterval(updateCount, 60000);
+
+const $ = id => document.getElementById(id);
+let db;
+
+// Photos are stored inside your browser, on this device only
+const open = indexedDB.open('ourMemories', 1);
+open.onupgradeneeded = () => open.result.createObjectStore('photos', { keyPath: 'id' });
+open.onsuccess = () => { db = open.result; show(); };
+open.onerror = () => alert('This browser is not allowing photos to be saved. Try Chrome or Edge, not a private window.');
+
+const store = mode => db.transaction('photos', mode).objectStore('photos');
+
+function put(item) {
+  const t = db.transaction('photos', 'readwrite');
+  t.objectStore('photos').put(item);
+  t.oncomplete = () => { markChanged(); show(); };
+  t.onabort = () => alert('Could not save. Your storage may be full.');
+}
+
+function make(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+// Turns a frame into a front and a back that can flip
+function makeFlip(card, note, date, button) {
+  const inner = make('div', 'inner');
+  const front = make('div', 'face front');
+  const title = card.querySelector('.caption').textContent;
+  front.append(...card.children);
+  const back = make('div', 'face back');
+  back.inert = true;
+  const when = date ? new Date(date + 'T00:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'A MOMENT TO KEEP';
+  back.append(make('div', 'tiny-heart', '♥'), make('h3', '', title), make('p', 'note', note || 'No note yet.'), make('div', 'date', when));
+  if (button) back.append(button);
+  inner.append(front, back);
+  card.append(inner);
+  card.tabIndex = 0;
+  card.onclick = () => setFlipped(card, !card.classList.contains('flipped'));
+  card.onkeydown = ev => { if (ev.key === 'Enter' && ev.target === card) card.onclick(); };
+}
+
+function setFlipped(card, on) {
+  card.classList.toggle('flipped', on);
+  card.querySelector('.front').inert = on;
+  card.querySelector('.back').inert = !on;
+}
+
+let allFlipped = false;
+$('flipAll').onclick = () => {
+  allFlipped = !allFlipped;
+  document.querySelectorAll('.memory-grid .memory').forEach(card => setFlipped(card, allFlipped));
+  $('flipAll').textContent = allFlipped ? 'Show photos' : 'Flip all cards';
+};
+
+// The photos you upload on the page
+function show() {
+  store('readonly').getAll().onsuccess = e => {
+    const flipped = [...document.querySelectorAll('.uploaded.flipped')].map(c => c.dataset.id);
+    document.querySelectorAll('.memory.uploaded').forEach(c => c.remove());
+    shots = e.target.result.filter(item => item.game);
+    $('empty').hidden = e.target.result.length > shots.length;
+    e.target.result.forEach(item => {
+      const card = make('article', 'memory uploaded');
+      card.dataset.id = item.id;
+      const img = make('img');
+      img.src = item.image;
+      img.alt = item.caption || 'Our photo';
+      card.append(img, make('div', 'caption', item.caption || '♥'));
+
+      const edit = make('button', 'edit', 'Edit');
+      edit.onclick = ev => { ev.stopPropagation(); openForm(item); };
+      makeFlip(card, item.note, item.date, edit);
+
+      const remove = make('button', 'delete', '×');
+      remove.setAttribute('aria-label', 'Delete ' + (item.caption || 'this memory'));
+      remove.onclick = ev => {
+        ev.stopPropagation();
+        if (confirm('Delete this memory? This cannot be undone.')) store('readwrite').delete(item.id).onsuccess = () => { markChanged(); show(); };
+      };
+      card.append(remove);
+      if (item.game) card.dataset.mood = item.mood;
+      document.querySelector(item.game ? '.game-grid' : '.memory-grid').append(card);
+      if (flipped.includes(String(item.id))) setFlipped(card, true);
+    });
+    applyFilter();
+  };
+}
+
+// ===== BACKGROUND PHOTOS: edit this list to change the default wall =====
+const WALL_PHOTOS = [
+  'images/our-favorite.jpg',
+  'images/images2.jpg',
+  'images/images1.jpg'
+];
+
+// Change one frame only: add its number and photo here, for example  1: 'images/beach.jpg',
+// (press "Edit frames" on the page to see the numbers)
+const FRAME_PHOTOS = {
+};
+
+// 60 frames fill a large screen; photos repeat until you change them
+function fillFrames(list) {
+  return Array.from({ length: 60 }, (_, i) => list[(i + Math.floor(i / list.length)) % list.length]);
+}
+const defaultFrames = () => fillFrames(WALL_PHOTOS).map((src, i) => FRAME_PHOTOS[i + 1] || src);
+
+let frames = defaultFrames();
+let chosen = 0;
+const onePicker = make('input');
+onePicker.type = 'file';
+onePicker.accept = 'image/*';
+
+function drawWall() {
+  const editing = document.querySelector('.together').classList.contains('editing');
+  $('wall').setAttribute('aria-hidden', !editing);
+  $('wall').replaceChildren(...frames.map((src, i) => {
+    const tile = make('div');
+    tile.style.backgroundImage = 'url("' + src + '")';
+    if (editing) {
+      tile.tabIndex = 0;
+      tile.setAttribute('role', 'button');
+      tile.setAttribute('aria-label', 'Change frame ' + (i + 1));
+      tile.onclick = () => { chosen = i; onePicker.value = ''; onePicker.click(); };
+      tile.onkeydown = ev => { if (ev.key === 'Enter') tile.onclick(); };
+    }
+    return tile;
+  }));
+}
+
+// Backgrounds chosen on the page are kept separately from the memories
+let wallDb;
+const openWall = indexedDB.open('ourWall', 1);
+openWall.onupgradeneeded = () => openWall.result.createObjectStore('wall');
+openWall.onsuccess = () => {
+  wallDb = openWall.result;
+  wallDb.transaction('wall').objectStore('wall').get('photos').onsuccess = e => {
+    const saved = e.target.result;
+    if (saved) frames = saved.length === 60 ? saved : fillFrames(saved);
+    drawWall();
+  };
+};
+drawWall();
+
+function saveWall() {
+  const t = wallDb.transaction('wall', 'readwrite');
+  t.objectStore('wall').put(frames, 'photos');
+  t.oncomplete = markChanged;
+  t.onabort = () => alert('Could not save the background. Your storage may be full.');
+}
+
+onePicker.onchange = async () => {
+  try {
+    frames[chosen] = await shrink(onePicker.files[0], 600);
+    drawWall();
+    saveWall();
+  } catch {
+    alert('Could not use that photo. Please choose a JPG or PNG file.');
+  }
+};
+
+$('wallEdit').onclick = () => {
+  const on = document.querySelector('.together').classList.toggle('editing');
+  $('wallEdit').textContent = on ? 'Done' : 'Edit frames';
+  drawWall();
+};
+
+$('wallFiles').onchange = async e => {
+  try {
+    const list = [];
+    for (const file of e.target.files) list.push(await shrink(file, 600));
+    if (!list.length) return;
+    frames = fillFrames(list);
+    drawWall();
+    saveWall();
+  } catch {
+    alert('Could not use those photos. Please choose JPG or PNG files.');
+  }
+  e.target.value = '';
+};
+
+$('wallReset').onclick = () => {
+  if (!confirm('Put all background frames back to the default photos?')) return;
+  wallDb.transaction('wall', 'readwrite').objectStore('wall').delete('photos');
+  frames = defaultFrames();
+  drawWall();
+  markChanged();
+};
+
+// Shrinks big phone photos so they take less space
+async function shrink(file, max = 1200) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = make('canvas');
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+// The memory being edited, or null when adding a new one
+let editing = null;
+let picked = null;
+
+function openForm(item, keepPhoto) {
+  editing = item;
+  $('form').reset();
+  if (!keepPhoto) picked = null;
+  $('formTitle').textContent = item ? 'Edit this memory' : 'Save a little memory ♥';
+  $('changePhoto').hidden = !item;
+  $('selectedFile').textContent = '';
+  if (item) {
+    $('caption').value = item.caption || '';
+    $('note').value = item.note || '';
+    $('date').value = item.date || '';
+  }
+  const game = Boolean(item && item.game);
+  $('moodField').hidden = !game;
+  $('mood').value = (item && item.mood) || 'Fun';
+  $('caption').required = $('note').required = !game;
+  $('memoryDialog').showModal();
+}
+
+$('addMemory').onclick = () => { editing = null; $('photo').value = ''; $('photo').click(); };
+$('changePhoto').onclick = () => { $('photo').value = ''; $('photo').click(); };
+$('photo').onchange = () => {
+  const file = $('photo').files[0];
+  if (!file) return;
+  picked = file;
+  if (!$('memoryDialog').open) openForm(null, true);
+  $('selectedFile').textContent = file.name;
+};
+
+$('cancel').onclick = () => $('memoryDialog').close();
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const image = picked ? await shrink(picked) : editing.image;
+    put({ ...editing, id: editing ? editing.id : Date.now(), mood: $('mood').value, image, caption: $('caption').value, date: $('date').value, note: $('note').value });
+    $('memoryDialog').close();
+  } catch {
+    alert('That photo could not be opened. Please use a JPG or PNG.');
+  }
+};
+
+// Backup and restore
+$('save').onclick = () => {
+  store('readonly').getAll().onsuccess = e => {
+    const link = make('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(e.target.result)], { type: 'application/json' }));
+    link.download = 'our-memories-backup.json';
+    link.click();
+  };
+};
+
+$('load').onchange = async e => {
+  try {
+    const items = JSON.parse(await e.target.files[0].text());
+    items.filter(i => i.id && isPhoto(i.image)).forEach(put);
+  } catch {
+    alert('That is not a valid backup file.');
+  }
+  e.target.value = '';
+};
+
+// ===== GAMING MOMENTS =====
+let shots = [];
+let mood = 'All';
+const inMood = item => mood === 'All' || item.mood === mood;
+
+function applyFilter() {
+  document.querySelectorAll('.game-grid .memory').forEach(card => card.hidden = mood !== 'All' && card.dataset.mood !== mood);
+  $('noShots').hidden = shots.some(inMood);
+}
+$('filters').onclick = e => {
+  if (!e.target.dataset.mood) return;
+  mood = e.target.dataset.mood;
+  [...$('filters').children].forEach(b => b.setAttribute('aria-pressed', b === e.target));
+  applyFilter();
+};
+
+$('addShots').onclick = () => $('shots').click();
+$('shots').onchange = async e => {
+  const newMood = mood === 'Romantic' ? 'Romantic' : 'Fun';
+  let id = Date.now();
+  for (const file of [...e.target.files]) {
+    try { put({ id: id++, game: true, mood: newMood, image: await shrink(file), caption: '', note: '', date: '' }); }
+    catch { alert('Could not open ' + file.name + '. Please use a JPG or PNG.'); }
+  }
+  e.target.value = '';
+};
+
+let timer;
+$('play').onclick = () => {
+  const list = shots.filter(inMood);
+  if (!list.length) return alert('Add some screenshots first.');
+  let i = 0;
+  const next = () => {
+    const item = list[i++ % list.length];
+    $('slide').src = item.image;
+    $('slide').alt = item.caption || 'Gaming screenshot';
+    $('slideText').textContent = item.caption;
+    $('slide').classList.remove('show');
+    void $('slide').offsetWidth;
+    $('slide').classList.add('show');
+  };
+  $('montage').showModal();
+  next();
+  timer = setInterval(next, 3500);
+};
+$('closeMontage').onclick = () => $('montage').close();
+$('montage').onclose = () => clearInterval(timer);
+
+// ===== SAVING TO GITHUB =====
+// Your edits are saved to a file called memories.json next to this page.
+const DATA_FILE = 'memories.json';
+
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+const recall = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const say = text => { $('status').textContent = text; };
+
+function markChanged() {
+  remember('unpublished', 'yes');
+  say('You have changes that are not saved yet.');
+}
+
+const done = req => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+const finished = t => new Promise((resolve, reject) => { t.oncomplete = resolve; t.onabort = () => reject(t.error); });
+
+// Waits until both storage boxes are open
+async function ready() {
+  while (!db || !wallDb) await new Promise(r => setTimeout(r, 50));
+}
+
+const isPhoto = src => typeof src === 'string' && /^(data:image\/|images\/)[^"\\]*$/.test(src);
+
+// When the page opens, show the newest published version
+async function loadPublished() {
+  if (!location.protocol.startsWith('http')) return;
+  const response = await fetch(DATA_FILE + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!response.ok) return;
+  const data = await response.json();
+  if (data.saved <= Number(recall('version'))) return;
+  if (recall('unpublished') && !confirm('A newer version was saved. Load it and lose your unsaved changes?')) return;
+  await ready();
+  const t = db.transaction('photos', 'readwrite');
+  t.objectStore('photos').clear();
+  data.memories.filter(m => m.id && isPhoto(m.image)).forEach(m => t.objectStore('photos').put(m));
+  await finished(t);
+  const w = wallDb.transaction('wall', 'readwrite');
+  const wall = data.frames && data.frames.every(isPhoto) ? data.frames : null;
+  if (wall) w.objectStore('wall').put(wall, 'photos'); else w.objectStore('wall').delete('photos');
+  await finished(w);
+  frames = wall || defaultFrames();
+  drawWall();
+  show();
+  remember('version', data.saved);
+  remember('unpublished', '');
+  say('');
+}
+loadPublished().catch(() => say('Could not load the published photos. Refresh to try again.'));
+
+// ----- The password locks your GitHub token, so the token is never readable in the repository -----
+const KEY_FILE = 'key.json';
+const toBase64 = bytes => { let t = ''; new Uint8Array(bytes).forEach(b => t += String.fromCharCode(b)); return btoa(t); };
+const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+async function passwordKey(password, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base,
+    { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function lock(secret, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await passwordKey(password, salt), new TextEncoder().encode(JSON.stringify(secret)));
+  return { salt: toBase64(salt), iv: toBase64(iv), data: toBase64(data) };
+}
+async function unlock(box, password) {
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(box.iv) }, await passwordKey(password, fromBase64(box.salt)), fromBase64(box.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function findBox() {
+  if (location.protocol.startsWith('http')) {
+    try {
+      const r = await fetch(KEY_FILE + '?t=' + Date.now(), { cache: 'no-store' });
+      // The copy on this device wins while a newly saved one is still on its way to the website
+      if (r.ok) { const online = await r.json(); const local = JSON.parse(recall('box') || 'null'); return local && local.made > online.made ? local : online; }
+    } catch {}
+  }
+  return JSON.parse(recall('box') || 'null');
+}
+
+// ----- Saving: photos go into images/uploads, the notes go into memories.json -----
+async function save(secret, newBox) {
+  await ready();
+  const api = 'https://api.github.com/repos/' + secret.repo;
+  async function call(path, method = 'GET', body, accept = 'application/vnd.github+json') {
+    const r = await fetch(api + path, { method, cache: 'no-store', body: body && JSON.stringify(body),
+      headers: { Authorization: 'Bearer ' + secret.token, Accept: accept } });
+    if (!r.ok) throw Object.assign(new Error(), { status: r.status });
+    return r.json();
+  }
+
+  const branch = (await call('')).default_branch;
+  const head = (await call('/git/ref/heads/' + branch)).object.sha;
+  const baseTree = (await call('/git/commits/' + head)).tree.sha;
+  const existing = new Set((await call('/git/trees/' + baseTree + '?recursive=1')).tree.map(f => f.path));
+
+  if (existing.has(DATA_FILE)) {
+    const online = await call('/contents/' + DATA_FILE + '?ref=' + head, 'GET', null, 'application/vnd.github.raw+json');
+    if (online.saved > Number(recall('version')) && !confirm('Someone saved newer changes. Replace them with yours?')) {
+      return say('Not saved. Refresh to see the newer version.');
+    }
+  }
+
+  const tree = [], used = new Set(), names = new Map();
+  const addFile = async (path, content, encoding) => {
+    const blob = await call('/git/blobs', 'POST', { content, encoding });
+    tree.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
+  };
+
+  // Turns a new photo into a file in the images folder
+  async function fileFor(image) {
+    if (!image.startsWith('data:')) { used.add(image); return image; }
+    if (!names.has(image)) {
+      const content = image.split(',')[1];
+      const hash = await crypto.subtle.digest('SHA-256', fromBase64(content));
+      const path = 'images/uploads/' + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('').slice(0, 24) + '.jpg';
+      if (!existing.has(path)) { say('Uploading photo ' + (names.size + 1) + '…'); await addFile(path, content, 'base64'); }
+      names.set(image, path);
+    }
+    used.add(names.get(image));
+    return names.get(image);
+  }
+
+  const memories = [];
+  for (const item of await done(store('readonly').getAll())) memories.push({ ...item, image: await fileFor(item.image) });
+  const wall = await done(wallDb.transaction('wall').objectStore('wall').get('photos'));
+  let savedWall = null;
+  if (wall) { savedWall = []; for (const image of wall) savedWall.push(await fileFor(image)); }
+
+  // Photos you deleted or replaced are removed from the folder
+  existing.forEach(path => {
+    if (path.startsWith('images/uploads/') && path.endsWith('.jpg') && !used.has(path)) tree.push({ path, mode: '100644', type: 'blob', sha: null });
+  });
+
+  const saved = Date.now();
+  await addFile(DATA_FILE, JSON.stringify({ saved, memories, frames: savedWall }), 'utf-8');
+  if (newBox) await addFile(KEY_FILE, JSON.stringify(newBox), 'utf-8');
+
+  const newTree = await call('/git/trees', 'POST', { base_tree: baseTree, tree });
+  const commit = await call('/git/commits', 'POST', { message: 'Update our memories', tree: newTree.sha, parents: [head] });
+  await call('/git/refs/heads/' + branch, 'PATCH', { sha: commit.sha });
+
+  if (newBox) remember('box', JSON.stringify(newBox));
+  remember('version', saved);
+  remember('unpublished', '');
+  say('Saved! The website updates in up to 10 minutes.');
+}
+
+let box = null;
+let forceSetup = false;
+
+async function openSave() {
+  box = forceSetup ? null : await findBox();
+  $('saveForm').reset();
+  $('saveError').textContent = '';
+  $('setup').hidden = $('again').hidden = Boolean(box);
+  $('saveTitle').textContent = box ? 'Save to our website' : 'First-time setup';
+  const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
+  const folder = location.pathname.split('/')[1];
+  $('repo').value = owner ? owner + '/' + (folder && !folder.includes('.') ? folder : location.hostname) : '';
+  $('saveDialog').showModal();
+}
+$('publish').onclick = openSave;
+$('saveCancel').onclick = () => $('saveDialog').close();
+$('forget').onclick = () => { forceSetup = true; openSave(); };
+
+$('saveForm').onsubmit = async e => {
+  e.preventDefault();
+  const password = $('password').value;
+  const error = text => $('saveError').textContent = text;
+  let secret, newBox = null;
+
+  if (box) {
+    try { secret = await unlock(box, password); } catch { return error('Wrong password.'); }
+  } else {
+    secret = { repo: $('repo').value.trim(), token: $('token').value.trim() };
+    if (!secret.repo.includes('/') || !secret.token) return error('Fill in the repository and the token.');
+    if (password.length < 12) return error('Use at least 12 characters, for example a short sentence.');
+    if (password !== $('password2').value) return error('The two passwords are different.');
+    newBox = { made: Date.now(), ...await lock(secret, password) };
+  }
+
+  $('saveDialog').close();
+  $('publish').disabled = true;
+  say('Saving… keep this page open.');
+  try {
+    await save(secret, newBox);
+    forceSetup = false;
+  } catch (err) {
+    if (err.status === 401) say('GitHub rejected the token. It may have expired. Use "Set up a new password or token".');
+    else if (err.status === 403 || err.status === 404) say('GitHub refused. Check the repository name and that the token has Contents: Read and write.');
+    else if (err.status === 422 || err.status === 409) say('The repository changed while saving. Press Save again.');
+    else say('Could not save. Check your internet and try again. Your changes are still here.');
+  }
+  $('publish').disabled = false;
+};
+
+// Remove the unlocked token that the older version of this page kept in the browser
+try { localStorage.removeItem('key'); } catch {}
+if (recall('unpublished')) say('You have changes that are not saved yet.');
+</script>
+</body>
+</html>
